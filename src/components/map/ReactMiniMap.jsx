@@ -1,0 +1,170 @@
+import { useState, useEffect } from "react";
+import useAppState from "../../store/useAppState";
+import Map, { Marker, Source, Layer } from "react-map-gl";
+import "mapbox-gl/dist/mapbox-gl.css";
+import useZones from "../../hooks/useZones";
+import useLocations from "../../hooks/useLocations";
+import { motion } from "framer-motion";
+import { IoLocationSharp } from "react-icons/io5";
+import IgpitGeoFence from "../../assets/geomap/igpityoungsville.json";
+
+const ReactMiniMap = () => {
+    const { map_token, darkMode, map_styles } = useAppState();
+    const mapStyle = darkMode ? map_styles.dark : map_styles.light;
+
+    // remember WHICH style finished loading, so the map counts as "loaded"
+    // only while the current style is the one that finished. When the style
+    // changes, this is false again until the new style is ready.
+    const [loadedStyle, setLoadedStyle] = useState(null);
+    const mapLoaded = loadedStyle === mapStyle;
+
+    const [viewPort, setViewPort] = useState({
+        latitude: 8.50742219620983,
+        longitude: 124.5894592178347,
+        zoom: 13.84858781193185,
+    });
+
+    const [hoveredZoneId, setHoveredZoneId] = useState(null);
+    const [showMap, setShowMap] = useState(false); // 👈 control visibility
+
+    const { data: zones = [], isLoading, isError } = useZones();
+    const { data: locations = [] } = useLocations();
+
+    // ⏳ Add a short timeout before showing the map
+    useEffect(() => {
+        const timer = setTimeout(() => setShowMap(true), 1200);
+        return () => clearTimeout(timer);
+    }, []);
+
+    if (isLoading) return <div>Loading map zones...</div>;
+    if (isError) return <div>Failed to load zones.</div>;
+
+    return (
+        <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.6 }}
+            style={{ width: "70%", height: "80vh" }}
+        >
+            {showMap && (
+                <Map
+                    key={mapStyle} // fresh map whenever the style changes
+                    initialViewState={viewPort} // keeps the camera after a remount
+                    mapboxAccessToken={map_token}
+                    mapStyle={mapStyle}
+                    style={{
+                        width: "100%",
+                        height: "100%",
+                        borderRadius: "8px",
+                    }}
+                    onMove={(evt) => setViewPort(evt.viewState)}
+                    onLoad={(e) => {
+                        // 'idle' means style, tiles and sources are all ready
+                        e.target.once("idle", () => setLoadedStyle(mapStyle));
+                    }}
+                >
+                    {mapLoaded && (
+                        <Source id="igpit" type="geojson" data={IgpitGeoFence}>
+                            <Layer
+                                id="igpit-fill"
+                                source="igpit"
+                                type="fill"
+                                paint={{
+                                    "fill-color": "#f97316",
+                                    "fill-opacity": 0.25,
+                                }}
+                            />
+                            <Layer
+                                id="igpit-outline"
+                                source="igpit"
+                                type="line"
+                                paint={{
+                                    "line-color": "#f97316",
+                                    "line-width": 2,
+                                }}
+                            />
+                        </Source>
+                    )}
+                    {locations.map((loc) => (
+                        <Marker
+                            key={loc.id}
+                            longitude={loc.longitude}
+                            latitude={loc.latitude}
+                        >
+                            <div
+                                style={{
+                                    position: "relative",
+                                    cursor: "pointer",
+                                }}
+                            >
+                                <IoLocationSharp size={24} color="red" />
+                            </div>
+                        </Marker>
+                    ))}
+
+                    {zones.map((zone) => (
+                        <Marker
+                            key={zone.id}
+                            longitude={zone.longitude}
+                            latitude={zone.latitude}
+                            anchor="bottom"
+                        >
+                            <div
+                                onMouseEnter={() => setHoveredZoneId(zone.id)}
+                                onMouseLeave={() => setHoveredZoneId(null)}
+                                style={{
+                                    position: "relative",
+                                    cursor: "pointer",
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        width:
+                                            hoveredZoneId === zone.id
+                                                ? "18px"
+                                                : "14px",
+                                        height:
+                                            hoveredZoneId === zone.id
+                                                ? "18px"
+                                                : "14px",
+                                        backgroundColor:
+                                            hoveredZoneId === zone.id
+                                                ? "orange"
+                                                : "red",
+                                        borderRadius: "50%",
+                                        border: "2px solid white",
+                                        transition: "all 0.2s ease",
+                                    }}
+                                ></div>
+
+                                {hoveredZoneId === zone.id && (
+                                    <div
+                                        style={{
+                                            position: "absolute",
+                                            bottom: "24px",
+                                            left: "50%",
+                                            transform: "translateX(-50%)",
+                                            backgroundColor: "white",
+                                            padding: "2px 6px",
+                                            borderRadius: "4px",
+                                            fontSize: "12px",
+                                            fontWeight: "bold",
+                                            boxShadow:
+                                                "0 2px 6px rgba(0,0,0,0.2)",
+                                            whiteSpace: "nowrap",
+                                        }}
+                                    >
+                                        {zone.zone_name}
+                                    </div>
+                                )}
+                            </div>
+                        </Marker>
+                    ))}
+                </Map>
+            )}
+        </motion.div>
+    );
+};
+
+export default ReactMiniMap;
